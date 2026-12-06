@@ -11,13 +11,12 @@ import mapData from "./maps/default.json";
  */
 export default function App() {
     /** @type {[AppScreen, import('react').Dispatch<import('react').SetStateAction<AppScreen>>]} */
-    // eslint-disable-next-line no-unused-vars -- wire MainMenu onPlay/onAdmin to setScreen("play" | "admin")
     const [screen, setScreen] = useState("menu");
 
     if (screen === "menu") {
         return (
             <MainMenu
-                onPlay={() => {}}
+                onPlay={() => setScreen("play")}
                 onAdmin={() => {}}
             />
         );
