@@ -33,6 +33,8 @@ function timelineIcon(item) {
  * @param {string|null} [props.reason]
  * @param {'timeline'|'eventLog'} props.variant
  * @param {'side'|'below'} [props.slot='side']
+ * @param {number} [props.maxHeight] - Override default panel max height.
+ * @param {number} [props.width] - Override default side panel width.
  */
 export default function GameHistoryPanels({
     state,
@@ -40,6 +42,8 @@ export default function GameHistoryPanels({
     reason = null,
     variant,
     slot = "side",
+    maxHeight = PANEL_MAX_HEIGHT,
+    width,
 }) {
     const { isDesktop } = useBreakpoint();
 
@@ -73,15 +77,16 @@ export default function GameHistoryPanels({
         if (slot === "below" && isDesktop) return null;
 
         const wrapperClass = slot === "below" ? "w-full max-w-lg" : "shrink-0 self-center";
+        const sideWidth = width ?? EVENT_LOG_WIDTH;
         const wrapperStyle = slot === "below"
-            ? { maxHeight: PANEL_MAX_HEIGHT }
-            : { width: EVENT_LOG_WIDTH, maxHeight: PANEL_MAX_HEIGHT };
+            ? { maxHeight }
+            : { width: sideWidth, maxHeight };
 
         return (
             <div className={wrapperClass} style={wrapperStyle}>
                 <EventLog
                     events={state.events ?? []}
-                    maxHeight={PANEL_MAX_HEIGHT - 48}
+                    maxHeight={maxHeight - 48}
                     title="Game log"
                     showRound
                     autoScroll

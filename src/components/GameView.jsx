@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 // Grass URLs come from donjon-fall-ui's `./textures` subpath — not the main
 // barrel (`…/donjon`). That subpath is an intentional exception to the usual
 // tsup→dist export pattern (tokens/enums/playerColors): it ships as source
@@ -8,6 +8,7 @@ import { grassTile1024 } from "style-guide-donjon-fall/donjon/textures";
 import {
     DonjonButton,
     DonjonModal,
+    DicePanel,
     playerColorsByKey,
     PhaseIndicator,
     FocalPointIcon,
@@ -32,27 +33,33 @@ import Board from "./Board.jsx";
 import ScoreHeader from "./ScoreHeader.jsx";
 import ActionPanel from "./ActionPanel.jsx";
 import GameHistoryPanels from "./GameHistoryPanels.jsx";
+import { GRASS_SCREEN_STYLE } from "./gameScreenLayout.js";
+import AdminBottomStrip from "./admin/AdminBottomStrip.jsx";
+import { listDiceForPanel, selectedDieForEditor } from "./admin/adminDice.js";
+import {
+    ADMIN_DICE_PANEL_WIDTH,
+    ADMIN_HISTORY_WIDTH,
+    ADMIN_MIDDLE_ROW_GAP,
+    ADMIN_MIDDLE_ROW_PADDING,
+    ADMIN_SIDEBAR_MAX_HEIGHT,
+} from "./admin/layout.js";
 
 const PLAYER_LABELS = { red: "Red", blue: "Blue" };
 /** Blue is a simple random bot so a human can play as red. */
 const BOT_PLAYER = "blue";
 const BOT_THINK_MS = 450;
 
-/**
- * ScreensPage desktop convention: 1024 JPG as a 256×256 repeating tile
- * (not stretched to the viewport). Same URL is passed to HexTile below.
- */
-const GRASS_SCREEN_STYLE = {
-    backgroundImage: `url(${grassTile1024})`,
-    backgroundSize: "256px 256px",
-    backgroundRepeat: "repeat",
-};
+/** @typedef {'play' | 'admin'} GameViewMode */
 
 /**
  * Main play screen: wires game context to the board and action panel,
  * handles die selection, hex clicks, and automatic focal-point evaluation.
+ * In `admin` mode, adds DicePanel + die editor without disabling normal rules.
+ *
+ * @param {{ mode?: GameViewMode }} props
  */
-export default function GameView() {
+export default function GameView({ mode = "play" }) {
+    const isAdmin = mode === "admin";
     const {
         state,
         mapHexSet,
@@ -63,6 +70,8 @@ export default function GameView() {
         resolveCombat,
         endTurn,
         logGameOver,
+        adminSetDieValue,
+        adminMoveDie,
     } = useGame();
 
     const { isDesktop } = useBreakpoint();
@@ -70,7 +79,23 @@ export default function GameView() {
 
     const [selectedDieId, setSelectedDieId] = useState(null);
     const [towerMoveMode, setTowerMoveMode] = useState(false);
+    const [adminEditDieId, setAdminEditDieId] = useState(null);
+    const [isPlacingAdminDie, setIsPlacingAdminDie] = useState(false);
     const { fx, busy, play, complete } = useBoardFx();
+
+    const dicePanelItems = useMemo(
+        () => (isAdmin ? listDiceForPanel(state.dice) : []),
+        [isAdmin, state.dice],
+    );
+    const adminEditDie = useMemo(
+        () => (isAdmin ? selectedDieForEditor(state.dice, adminEditDieId) : null),
+        [isAdmin, state.dice, adminEditDieId],
+    );
+
+    const clearAdminEdit = useCallback(() => {
+        setAdminEditDieId(null);
+        setIsPlacingAdminDie(false);
+    }, []);
 
     useEffect(() => {
         if (!winner || gameOverLogged.current) return;
@@ -203,6 +228,13 @@ export default function GameView() {
      * friendly die there.
      */
     const handleHexClick = useCallback((coords, opts = {}) => {
+        if (isAdmin && isPlacingAdminDie && adminEditDieId) {
+            if (getDiceAtHex(state.dice, coords).length > 0) return;
+            adminMoveDie(adminEditDieId, coords);
+            setIsPlacingAdminDie(false);
+            return;
+        }
+
         if (busy || activePlayer === BOT_PLAYER) return;
         if (state.turnPhase !== "ACTION" || state.actionTaken) return;
 
@@ -239,6 +271,10 @@ export default function GameView() {
             setTowerMoveMode(preferTowerMove);
         }
     }, [
+        isAdmin,
+        isPlacingAdminDie,
+        adminEditDieId,
+        adminMoveDie,
         busy,
         state,
         mapHexSet,
@@ -437,13 +473,32 @@ export default function GameView() {
                 ]}
                 currentPhase={state.turnPhase}
             />
-            <div className="flex w-full flex-1 items-center justify-center gap-3 overflow-hidden px-1">
-                <GameHistoryPanels
-                    state={state}
-                    winner={winner}
-                    reason={reason}
-                    variant="timeline"
-                />
+            <div
+                className="flex w-full min-h-0 flex-1 items-center justify-center overflow-hidden"
+                style={isAdmin
+                    ? { gap: ADMIN_MIDDLE_ROW_GAP, padding: ADMIN_MIDDLE_ROW_PADDING }
+                    : { gap: 12, padding: "0 4px" }}
+            >
+                {isAdmin ? (
+                    isDesktop && (
+                        <GameHistoryPanels
+                            state={state}
+                            winner={winner}
+                            reason={reason}
+                            variant="eventLog"
+                            slot="side"
+                            width={ADMIN_HISTORY_WIDTH}
+                            maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
+                        />
+                    )
+                ) : (
+                    <GameHistoryPanels
+                        state={state}
+                        winner={winner}
+                        reason={reason}
+                        variant="timeline"
+                    />
+                )}
                 <div className="flex min-w-0 flex-1 items-center justify-center overflow-hidden">
                     <Board
                         mapData={mapData}
@@ -457,38 +512,78 @@ export default function GameView() {
                         fx={fx}
                         onFxComplete={complete}
                         stuckOwner={stuckOwner}
+                        adminPlacingDie={isAdmin && isPlacingAdminDie}
                     />
                 </div>
-                <GameHistoryPanels
-                    state={state}
-                    winner={winner}
-                    reason={reason}
-                    variant="eventLog"
-                    slot="side"
-                />
+                {isAdmin ? (
+                    isDesktop && (
+                        <DicePanel
+                            dice={dicePanelItems}
+                            selectedDieId={adminEditDieId}
+                            onSelectDie={(id) => {
+                                setAdminEditDieId(id);
+                                setIsPlacingAdminDie(false);
+                            }}
+                            width={ADMIN_DICE_PANEL_WIDTH}
+                            maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
+                        />
+                    )
+                ) : (
+                    <GameHistoryPanels
+                        state={state}
+                        winner={winner}
+                        reason={reason}
+                        variant="eventLog"
+                        slot="side"
+                    />
+                )}
             </div>
             {!isDesktop && (
-                <div className="mt-3 flex w-full justify-center px-2">
+                <div className="mt-3 flex w-full flex-col items-center gap-3 px-2">
                     <GameHistoryPanels
                         state={state}
                         winner={winner}
                         reason={reason}
                         variant="eventLog"
                         slot="below"
+                        maxHeight={isAdmin ? ADMIN_SIDEBAR_MAX_HEIGHT : undefined}
                     />
+                    {isAdmin && (
+                        <DicePanel
+                            dice={dicePanelItems}
+                            selectedDieId={adminEditDieId}
+                            onSelectDie={(id) => {
+                                setAdminEditDieId(id);
+                                setIsPlacingAdminDie(false);
+                            }}
+                            width={ADMIN_DICE_PANEL_WIDTH}
+                            maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
+                        />
+                    )}
                 </div>
             )}
-            <ActionPanel
-                state={state}
-                mapHexSet={mapHexSet}
-                selectedDieId={selectedDieId}
-                towerMoveMode={towerMoveMode}
-                onTowerMoveModeChange={busy ? () => {} : setTowerMoveMode}
-                onReroll={handleReroll}
-                onTowerCollapse={handleTowerCollapse}
-                onPush={() => void handleCombat("PUSH")}
-                onOccupy={() => void handleCombat("OCCUPY")}
-            />
+            {isAdmin && adminEditDie ? (
+                <AdminBottomStrip
+                    selectedDie={adminEditDie}
+                    isPlacing={isPlacingAdminDie}
+                    onChangeValue={(value) => adminSetDieValue(adminEditDieId, value)}
+                    onStartPlacing={() => setIsPlacingAdminDie(true)}
+                    onCancelPlacing={() => setIsPlacingAdminDie(false)}
+                    onDeselect={clearAdminEdit}
+                />
+            ) : (
+                <ActionPanel
+                    state={state}
+                    mapHexSet={mapHexSet}
+                    selectedDieId={selectedDieId}
+                    towerMoveMode={towerMoveMode}
+                    onTowerMoveModeChange={busy ? () => {} : setTowerMoveMode}
+                    onReroll={handleReroll}
+                    onTowerCollapse={handleTowerCollapse}
+                    onPush={() => void handleCombat("PUSH")}
+                    onOccupy={() => void handleCombat("OCCUPY")}
+                />
+            )}
             <DonjonModal
                 open={Boolean(winner)}
                 onClose={() => {}}

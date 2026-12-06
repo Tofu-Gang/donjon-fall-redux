@@ -457,6 +457,32 @@ describe("applyGameAction — MOVE_DIE and turnContext.jumpContext", () => {
     });
 });
 
+describe("createReducer — admin actions", () => {
+    it("ADMIN_SET_DIE_VALUE clamps and updates face", () => {
+        const reducer = createReducer(SMALL_MAP);
+        const state = makeState({
+            dice: makeDice(makeDie("d1", 0, 0, 0, 0, "red", 3)),
+        });
+        const next = reducer(state, { type: "ADMIN_SET_DIE_VALUE", dieId: "d1", value: 6 });
+        expect(next.dice.d1.faceValue).toBe(6);
+        const clamped = reducer(state, { type: "ADMIN_SET_DIE_VALUE", dieId: "d1", value: 99 });
+        expect(clamped.dice.d1.faceValue).toBe(6);
+    });
+
+    it("ADMIN_MOVE_DIE moves to an empty on-map hex", () => {
+        const reducer = createReducer(SMALL_MAP);
+        const state = makeState({
+            dice: makeDice(makeDie("d1", 0, 0, 0, 0, "red", 3)),
+        });
+        const dest = { q: 1, r: -1, s: 0 };
+        const next = reducer(state, { type: "ADMIN_MOVE_DIE", dieId: "d1", coords: dest });
+        expect(next.dice.d1.coords).toEqual(dest);
+        expect(next.dice.d1.stackIndex).toBe(0);
+        const blocked = reducer(next, { type: "ADMIN_MOVE_DIE", dieId: "d1", coords: dest });
+        expect(blocked).toBe(next);
+    });
+});
+
 describe("createReducer — unknown action", () => {
     it("returns state unchanged", () => {
         const reducer = createReducer(SMALL_MAP);

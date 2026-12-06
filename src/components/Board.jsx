@@ -27,6 +27,8 @@ export default function Board({
     fx = null,
     onFxComplete,
     stuckOwner = null,
+    /** When set, highlights and clicks follow admin placement rules (no legal moves). */
+    adminPlacingDie = false,
 }) {
     // Player whose turn it is (derived from turn order and current index)
     const activePlayer = state.turnOrder[state.currentTurnIndex];
@@ -56,6 +58,16 @@ export default function Board({
 
     // Compute reachable hexes for the selected die, split into move vs attack targets.
     const reachable = useMemo(() => {
+        if (adminPlacingDie && selectedDieId) {
+            const move = new Set();
+            for (const key of mapHexSet) {
+                const coords = hexCoords(key);
+                if (getDiceAtHex(state.dice, coords).length === 0) {
+                    move.add(key);
+                }
+            }
+            return { move, attack: new Set() };
+        }
         // Outside ACTION, or with nothing selected, nothing is highlighted.
         if (state.turnPhase !== "ACTION" || !selectedDieId) {
             return { move: new Set(), attack: new Set() };
@@ -91,7 +103,7 @@ export default function Board({
             }
         }
         return { move, attack };
-    }, [state, mapHexSet, selectedDieId, towerMoveMode, activePlayer]);
+    }, [state, mapHexSet, selectedDieId, towerMoveMode, activePlayer, adminPlacingDie]);
 
     // Hex key of the selected die, used to apply the "selected" tile style.
     const selectedHexKey = selectedDieId
@@ -161,7 +173,7 @@ export default function Board({
                     interactionState = "attack";
                 } else if (reachable.move.has(key)) {
                     interactionState = "move";
-                } else if (selectedDieId) {
+                } else if (selectedDieId && (adminPlacingDie || state.turnPhase === "ACTION")) {
                     interactionState = "blocked";
                 }
 

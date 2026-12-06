@@ -35,6 +35,8 @@ export function GameProvider({ mapData = mapDataDefault, randomizeDice = false, 
         resolveCombat: (resolution) => dispatch({ type: "RESOLVE_COMBAT", resolution }),
         endTurn: () => dispatch({ type: "END_TURN" }),
         logGameOver: (winner, reason) => dispatch({ type: "LOG_GAME_OVER", winner, reason }),
+        adminSetDieValue: (dieId, value) => dispatch({ type: "ADMIN_SET_DIE_VALUE", dieId, value }),
+        adminMoveDie: (dieId, coords) => dispatch({ type: "ADMIN_MOVE_DIE", dieId, coords }),
     }), [state, mapHexSet, winner, reason]);
 
     return (

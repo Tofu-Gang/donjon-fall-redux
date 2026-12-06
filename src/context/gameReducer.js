@@ -517,6 +517,39 @@ export function createReducer(mapHexSet, rollFn = rollD6) {
                     player: winner,
                 }]);
             }
+            case "ADMIN_SET_DIE_VALUE": {
+                const { dieId, value } = action;
+                const die = state.dice[dieId];
+                if (!die) return state;
+                const faceValue = Math.min(6, Math.max(1, value));
+                if (die.faceValue === faceValue) return state;
+                return {
+                    ...state,
+                    dice: {
+                        ...state.dice,
+                        [dieId]: { ...die, faceValue },
+                    },
+                };
+            }
+            case "ADMIN_MOVE_DIE": {
+                const { dieId, coords } = action;
+                const die = state.dice[dieId];
+                if (!die) return state;
+                if (!mapHexSet.has(hexKey(coords))) return state;
+                if (getDiceAtHex(state.dice, coords).length > 0) return state;
+                if (hexKey(die.coords) === hexKey(coords)) return state;
+                return {
+                    ...state,
+                    dice: {
+                        ...state.dice,
+                        [dieId]: {
+                            ...die,
+                            coords: { ...coords },
+                            stackIndex: 0,
+                        },
+                    },
+                };
+            }
             // Unknown actions are ignored — keeps the reducer pure and easy to extend.
             default:
                 return state;

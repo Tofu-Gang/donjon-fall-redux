@@ -17,19 +17,16 @@ export default function App() {
         return (
             <MainMenu
                 onPlay={() => setScreen("play")}
-                onAdmin={() => {}}
+                onAdmin={() => setScreen("admin")}
             />
         );
     }
 
-    if (screen === "play") {
-        return (
-            <GameProvider mapData={mapData} randomizeDice={false}>
-                <GameView />
-            </GameProvider>
-        );
-    }
+    const mode = screen === "admin" ? "admin" : "play";
 
-    // screen === "admin" — GameAdminView (later)
-    return null;
+    return (
+        <GameProvider mapData={mapData} randomizeDice={false}>
+            <GameView mode={mode} />
+        </GameProvider>
+    );
 }
