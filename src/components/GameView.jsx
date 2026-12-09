@@ -172,6 +172,13 @@ export default function GameView({ mode = "play" }) {
         setTowerMoveMode(false);
     }, []);
 
+    /** Clears move selection and admin dice-panel edit (board chrome / grass clicks). */
+    const dismissBoardSelection = useCallback(() => {
+        if (busy) return;
+        clearSelection();
+        clearAdminEdit();
+    }, [busy, clearSelection, clearAdminEdit]);
+
     const runMoveAction = useCallback(async (action) => {
         const intoCombat = isCombatMove(state, action);
 
@@ -262,13 +269,20 @@ export default function GameView({ mode = "play" }) {
         // (covers blocked empty hexes, enemy dice, and other friendly pieces).
         if (selectedDieId) {
             clearSelection();
+            if (isAdmin) clearAdminEdit();
             return;
         }
 
         const top = getTopDie(state.dice, coords);
         if (top && top.owner === activePlayer) {
+            if (isAdmin) clearAdminEdit();
             setSelectedDieId(top.id);
             setTowerMoveMode(preferTowerMove);
+            return;
+        }
+
+        if (isAdmin && adminEditDieId && !isPlacingAdminDie) {
+            clearAdminEdit();
         }
     }, [
         isAdmin,
@@ -283,15 +297,8 @@ export default function GameView({ mode = "play" }) {
         activePlayer,
         runMoveAction,
         clearSelection,
+        clearAdminEdit,
     ]);
-
-    // Any click that bubbles here is "background" (hexes and action controls
-    // stopPropagation). Clears selection without needing target === currentTarget,
-    // which fails once nested flex wrappers fill the viewport.
-    const handleBackgroundClick = useCallback(() => {
-        if (busy) return;
-        clearSelection();
-    }, [clearSelection, busy]);
 
     const runRerollAction = useCallback(async (dieId) => {
         if (busy) return;
@@ -461,7 +468,7 @@ export default function GameView({ mode = "play" }) {
         <div
             className="flex min-h-screen flex-col items-center p-4"
             style={GRASS_SCREEN_STYLE}
-            onClick={handleBackgroundClick}
+            onClick={dismissBoardSelection}
         >
             <ScoreHeader state={state} />
             <PhaseIndicator
@@ -507,7 +514,7 @@ export default function GameView({ mode = "play" }) {
                         selectedDieId={selectedDieId}
                         towerMoveMode={towerMoveMode}
                         onHexClick={handleHexClick}
-                        onDeselect={busy ? undefined : clearSelection}
+                        onDeselect={busy ? undefined : dismissBoardSelection}
                         texture={grassTile1024}
                         fx={fx}
                         onFxComplete={complete}
@@ -517,16 +524,18 @@ export default function GameView({ mode = "play" }) {
                 </div>
                 {isAdmin ? (
                     isDesktop && (
-                        <DicePanel
-                            dice={dicePanelItems}
-                            selectedDieId={adminEditDieId}
-                            onSelectDie={(id) => {
-                                setAdminEditDieId(id);
-                                setIsPlacingAdminDie(false);
-                            }}
-                            width={ADMIN_DICE_PANEL_WIDTH}
-                            maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
-                        />
+                        <div onClick={(event) => event.stopPropagation()}>
+                            <DicePanel
+                                dice={dicePanelItems}
+                                selectedDieId={adminEditDieId}
+                                onSelectDie={(id) => {
+                                    setAdminEditDieId(id);
+                                    setIsPlacingAdminDie(false);
+                                }}
+                                width={ADMIN_DICE_PANEL_WIDTH}
+                                maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
+                            />
+                        </div>
                     )
                 ) : (
                     <GameHistoryPanels
@@ -549,28 +558,32 @@ export default function GameView({ mode = "play" }) {
                         maxHeight={isAdmin ? ADMIN_SIDEBAR_MAX_HEIGHT : undefined}
                     />
                     {isAdmin && (
-                        <DicePanel
-                            dice={dicePanelItems}
-                            selectedDieId={adminEditDieId}
-                            onSelectDie={(id) => {
-                                setAdminEditDieId(id);
-                                setIsPlacingAdminDie(false);
-                            }}
-                            width={ADMIN_DICE_PANEL_WIDTH}
-                            maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
-                        />
+                        <div onClick={(event) => event.stopPropagation()}>
+                            <DicePanel
+                                dice={dicePanelItems}
+                                selectedDieId={adminEditDieId}
+                                onSelectDie={(id) => {
+                                    setAdminEditDieId(id);
+                                    setIsPlacingAdminDie(false);
+                                }}
+                                width={ADMIN_DICE_PANEL_WIDTH}
+                                maxHeight={ADMIN_SIDEBAR_MAX_HEIGHT}
+                            />
+                        </div>
                     )}
                 </div>
             )}
             {isAdmin && adminEditDie ? (
-                <AdminBottomStrip
-                    selectedDie={adminEditDie}
-                    isPlacing={isPlacingAdminDie}
-                    onChangeValue={(value) => adminSetDieValue(adminEditDieId, value)}
-                    onStartPlacing={() => setIsPlacingAdminDie(true)}
-                    onCancelPlacing={() => setIsPlacingAdminDie(false)}
-                    onDeselect={clearAdminEdit}
-                />
+                <div onClick={(event) => event.stopPropagation()}>
+                    <AdminBottomStrip
+                        selectedDie={adminEditDie}
+                        isPlacing={isPlacingAdminDie}
+                        onChangeValue={(value) => adminSetDieValue(adminEditDieId, value)}
+                        onStartPlacing={() => setIsPlacingAdminDie(true)}
+                        onCancelPlacing={() => setIsPlacingAdminDie(false)}
+                        onDeselect={clearAdminEdit}
+                    />
+                </div>
             ) : (
                 <ActionPanel
                     state={state}
